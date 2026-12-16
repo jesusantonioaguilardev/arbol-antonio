@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El árbol de Antonio</title>
+<meta name="description" content="Árbol de Navidad en 3D dibujado con caracteres ASCII. Deja un regalo anónimo para Antonio; se abre el 25 de diciembre.">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#050505; --fg:#f2f2f2; --dim:#f2f2f299; }
+  * { box-sizing:border-box; margin:0; }
+  html,body { height:100%; overflow:hidden; background:radial-gradient(ellipse at 65% 45%, #1c4a3c 0%, #0d2a3a 45%, #1a0f2e 100%); color:var(--fg); font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace; }
+  #a { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
+  #a:active { cursor:grabbing; }
+  .panel { position:fixed; left:clamp(20px,4vw,56px); bottom:clamp(22px,7vh,64px); max-width:360px; text-shadow:0 0 8px #000, 0 0 2px #000; pointer-events:none; }
+  .panel > * { pointer-events:auto; }
+  h1 { font-weight:600; font-size:clamp(34px,5.4vw,58px); line-height:1; letter-spacing:-.03em; }
+  .kicker { font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:var(--dim); margin-bottom:12px; }
+  .rule { border-top:1px dashed #fff4; margin:16px 0 12px; }
+  .count { font-size:13px; font-weight:600; }
+  .sub { font-size:12px; color:var(--dim); margin-top:4px; line-height:1.5; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:18px; }
+  button { font:600 13px 'JetBrains Mono',monospace; background:var(--fg); color:#000; border:1px solid var(--fg); padding:12px 18px; cursor:pointer; letter-spacing:.02em; transition:transform .12s; }
+  button.ghost { background:#000a; color:var(--fg); border-color:#fff6; }
+  button:hover:not(:disabled) { transform:translate(-1px,-1px); box-shadow:3px 3px 0 #fff6; }
+  button:active:not(:disabled) { transform:none; box-shadow:none; }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  .hint { position:fixed; right:22px; bottom:18px; font-size:10px; letter-spacing:.18em; text-transform:uppercase; color:#f2f2f255; }
+  .modal { position:fixed; inset:0; background:#000c; display:none; align-items:center; justify-content:center; padding:20px; z-index:5; }
+  .modal.on { display:flex; }
+  .box { background:#0a0a0a; border:1px solid #fff7; width:min(520px,100%); max-height:86vh; overflow:auto; padding:22px; }
+  .box h2 { font-size:18px; font-weight:600; margin-bottom:6px; }
+  .box p { font-size:12px; color:var(--dim); line-height:1.55; margin-bottom:14px; }
+  textarea { width:100%; min-height:130px; resize:vertical; background:#000; color:var(--fg); border:1px solid #fff6; padding:12px; font:400 14px/1.5 'JetBrains Mono',monospace; }
+  input { width:100%; margin-bottom:10px; background:#000; color:var(--fg); border:1px solid #fff6; padding:12px; font:400 14px 'JetBrains Mono',monospace; }
+  textarea:focus { outline:2px solid #fff; outline-offset:1px; }
+  .msg { font-size:12px; margin-top:10px; min-height:18px; color:#fff; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:12px; }
+  .card { background:#000; color:var(--fg); border:1px solid #fff5; padding:12px; text-align:left; font-weight:400; }
+  .card pre { font:400 11px/1.1 'JetBrains Mono',monospace; text-align:center; }
+  .card.open { grid-column:1/-1; white-space:pre-wrap; line-height:1.55; font-size:13px; cursor:default; }
+  @media (max-width:700px){ .panel{ right:20px; bottom:16px; max-width:none; } .hint{ display:none; } .rule{ margin:10px 0 8px; } .row{ margin-top:12px; } h1{ font-size:32px; } }
+</style>
+</head>
+<body>
+<canvas id="a"></canvas>
+
+<section class="panel">
+  <div class="kicker">árbol de regalos anónimos</div>
+  <h1 id="title">Antonio</h1>
+  <div class="rule"></div>
+  <div class="count" id="count">0 regalos bajo el árbol</div>
+  <div class="sub" id="when"></div>
+  <div class="row">
+    <button id="leave">Dejar un regalo</button>
+    <button id="open" class="ghost" hidden>Abrir regalos</button>
+  </div>
+  <div class="sub" id="note" style="margin-top:12px"></div>
+</section>
+<div class="hint">arrastra para girar</div>
+
+<div class="modal" id="mLeave" role="dialog" aria-modal="true" aria-labelledby="hLeave">
+  <div class="box">
+    <h2 id="hLeave">Deja un regalo</h2>
+    <p>Escribe un mensaje. Nadie verá quién eres ni lo que dice: solo se abre el 25 de diciembre.</p>
+    <textarea id="msgText" maxlength="500" placeholder="Para ti, con cariño…"></textarea>
+    <div class="msg" id="leaveMsg" role="status"></div>
+    <div class="row">
+      <button id="send">Dejar regalo anónimo</button>
+      <button id="cancel" class="ghost">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="mLogin" role="dialog" aria-modal="true" aria-labelledby="hLogin">
+  <div class="box">
+    <h2 id="hLogin">Entrar</h2>
+    <p>Solo el dueño del árbol puede abrir los regalos.</p>
+    <form id="loginForm">
+      <input id="em" type="email" autocomplete="username" placeholder="correo" required>
+      <input id="pw" type="password" autocomplete="current-password" placeholder="contraseña" required>
+      <div class="msg" id="loginMsg" role="status"></div>
+      <div class="row"><button type="submit">Entrar</button><button type="button" id="cancelLogin" class="ghost">Cancelar</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="modal" id="mOpen" role="dialog" aria-modal="true" aria-labelledby="hOpen">
+  <div class="box">
+    <h2 id="hOpen">Tus regalos</h2>
+    <p id="openInfo">Toca un regalo para abrirlo.</p>
+    <div class="grid" id="grid"></div>
+    <div class="row"><button id="closeOpen" class="ghost">Cerrar</button></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+(function(){
+  const UNLOCK = new Date(2026, 11, 25, 0, 0, 0);      // 25 de diciembre 2026, hora local
+  const $ = id => document.getElementById(id);
+
+  // ================= Escena 3D (se dibuja luego en ASCII) =================
+  const S = 2;                                       // supermuestreo
+  const renderer = new THREE.WebGLRenderer({ antialias:false });
+  renderer.setPixelRatio(1);
+  renderer.setClearColor(0x000000, 1);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+  const key = new THREE.DirectionalLight(0xffffff, 1.05); key.position.set(3, 6, 6); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xffffff, 0.35); rim.position.set(-5, 2, -4); scene.add(rim);
+
+  const world = new THREE.Group(); scene.add(world);       // todo lo que gira
+  const hash = (x,y,z) => { const s = Math.sin(x*127.1 + y*311.7 + z*74.7) * 43758.5453; return s - Math.floor(s); };
+
+  const leaf = new THREE.MeshLambertMaterial({ color:0x2fa05a, flatShading:true });
+  const R = [2.05, 1.7, 1.38, 1.06, 0.75];
+  const tiers = [];
+  for (let i=0;i<R.length;i++){
+    const r = R[i], h = 1.75, y0 = 0.75 + i*0.95;
+    const g = new THREE.ConeGeometry(r, h, 18, 3);
+    const p = g.attributes.position;
+    for (let k=0;k<p.count;k++){
+      const x = p.getX(k), y = p.getY(k), z = p.getZ(k);
+      if (y > h/2 - 0.01) continue;                  // la punta se queda
+      const rr = Math.hypot(x,z); if (rr < 0.01) continue;
+      const j = 1 + (hash(Math.round(x*50), Math.round(y*50), Math.round(z*50)) - .5) * 0.38;
+      p.setX(k, x*j); p.setZ(k, z*j);
+      p.setY(k, y + (hash(Math.round(z*50), Math.round(x*50), 3) - .5) * 0.18);
+    }
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, leaf); m.position.y = y0 + h/2; world.add(m);
+    tiers.push({ r, h, y0 });
+  }
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 1.0, 12), new THREE.MeshLambertMaterial({ color:0x7a4a22 }));
+  trunk.position.y = 0.5; world.add(trunk);
+
+  // adornos
+  const PAL = [0xff3b3b, 0xffc83d, 0x3da5ff, 0xff6ec7, 0xffffff, 0xa86bff, 0xff8a2b, 0x3dffd0];
+  const orbGeo = new THREE.SphereGeometry(1, 10, 8);
+  for (let n=0;n<70;n++){
+    const orb = new THREE.MeshBasicMaterial({ color:PAL[n % PAL.length] });
+    const t = tiers[Math.floor(hash(n,1,7)*tiers.length)];
+    const f = 0.12 + hash(n,2,7)*0.55, a = hash(n,3,7)*Math.PI*2;
+    const rr = t.r*(1 - f)*1.0 + 0.04;
+    const o = new THREE.Mesh(orbGeo, orb); o.scale.setScalar(0.09 + hash(n,4,7)*0.08);
+    o.position.set(Math.cos(a)*rr, t.y0 + f*t.h, Math.sin(a)*rr); world.add(o);
+  }
+  // guirnalda de luces
+  const beads = [];
+  for (let i=0;i<110;i++){
+    const s = i/110, y = 0.95 + s*4.3, rad = Math.max(0.12, 2.2*(1 - (y-0.75)/5.3)) + 0.12, a = s*Math.PI*2*7;
+    const b = new THREE.Mesh(orbGeo, new THREE.MeshBasicMaterial({ color:PAL[(i*3) % PAL.length] }));
+    b.position.set(Math.cos(a)*rad, y, Math.sin(a)*rad); b.scale.setScalar(0.06); world.add(b); beads.push(b);
+  }
+  // estrella
+  const star = new THREE.Group();
+  const sm = new THREE.MeshBasicMaterial({ color:0xffd23d });
+  [0, Math.PI/4].forEach(rz => { const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.9, 4), sm); c1.rotation.y = rz; star.add(c1); const c2 = c1.clone(); c2.rotation.x = Math.PI; star.add(c2); });
+  star.position.y = tiers[tiers.length-1].y0 + tiers[tiers.length-1].h + 0.35; world.add(star);
+
+  // plataforma
+  const ground = new THREE.Mesh(new THREE.CylinderGeometry(4.3, 4.3, 0.3, 64), new THREE.MeshLambertMaterial({ color:0xcfe3f2 }));
+  ground.position.y = -0.15; world.add(ground);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(4.25, 0.05, 6, 80), new THREE.MeshBasicMaterial({ color:0xffc83d }));
+  ring.rotation.x = Math.PI/2; world.add(ring);
+
+  // nieve
+  const NS = 260, sp = new Float32Array(NS*3);
+  for (let i=0;i<NS;i++){ sp[i*3]=(Math.random()-.5)*18; sp[i*3+1]=Math.random()*10; sp[i*3+2]=(Math.random()-.5)*10; }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+  const snow = new THREE.Points(sg, new THREE.PointsMaterial({ color:0xffffff, size:3.2, sizeAttenuation:false })); scene.add(snow);
+
+  // regalos
+  const GP = [0xe03a3a, 0x3d8bff, 0xffc83d, 0xd35bff, 0x2fd08a, 0xff8a2b];
+  const RP = [0xffffff, 0xffd23d, 0xffffff, 0xffe9a0, 0xffffff, 0x1d5bd0];
+  const gifts = [];
+  function addGift(k, instant){
+    const sz = 0.42 + hash(k,5,9)*0.3, dist = 2.75 + (k%3)*0.5, ang = k*2.39996;
+    const g = new THREE.Group();
+    const boxMat = new THREE.MeshLambertMaterial({ color:GP[k % GP.length] }), ribbon = new THREE.MeshBasicMaterial({ color:RP[k % RP.length] });
+    const b = new THREE.Mesh(new THREE.BoxGeometry(sz, sz*0.85, sz), boxMat); b.position.y = sz*0.425; g.add(b);
+    const r1 = new THREE.Mesh(new THREE.BoxGeometry(sz*0.16, sz*0.87, sz*1.03), ribbon); r1.position.y = sz*0.425; g.add(r1);
+    const r2 = new THREE.Mesh(new THREE.BoxGeometry(sz*1.03, sz*0.87, sz*0.16), ribbon); r2.position.y = sz*0.425; g.add(r2);
+    const bow = new THREE.Mesh(new THREE.BoxGeometry(sz*0.34, sz*0.14, sz*0.14), ribbon); bow.position.y = sz*0.9; g.add(bow);
+    g.position.set(Math.cos(ang)*dist, 0, Math.sin(ang)*dist);
+    g.rotation.y = hash(k,6,9)*3;
+    g.scale.setScalar(instant ? 1 : 0.01);
+    world.add(g); gifts.push({ g, t: instant ? 1 : 0 });
+  }
+
+  // ================= Render a ASCII =================
+  const cv = $('a'), ctx = cv.getContext('2d');
+  const RAMP = ' .,:~-+*x%#&W@';
+  let cols=0, rows=0, cw=8, ch=14, fs=12, rt=null, buf=null, noise=null, W=0, H=0, dpr=1;
+  function layout(){
+    dpr = Math.min(devicePixelRatio||1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W*dpr; cv.height = H*dpr;
+    fs = Math.max(8, Math.min(13, Math.round(H/72)));
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.font = '400 '+fs+'px "JetBrains Mono", monospace';
+    cw = ctx.measureText('M').width; ch = fs*1.12;
+    cols = Math.ceil(W/cw); rows = Math.ceil(H/ch);
+    if (rt) rt.dispose();
+    rt = new THREE.WebGLRenderTarget(cols*S, rows*S);
+    buf = new Uint8Array(cols*S*rows*S*4);
+    noise = new Float32Array(cols*rows); for (let i=0;i<noise.length;i++) noise[i] = Math.random();
+    camera.aspect = W/H;
+    const wide = W/H > 1.15;
+    camera.position.set(0, wide ? 4.6 : 5.6, wide ? 13.2 : 17.5);
+    camera.lookAt(0, wide ? 2.5 : 3.3, 0);
+    world.position.x = wide ? 2.6 : 0;
+    world.position.y = wide ? 0 : 0.9;
+    camera.updateProjectionMatrix();
+  }
+  function draw(){
+    renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
+    renderer.readRenderTargetPixels(rt, 0, 0, cols*S, rows*S, buf);
+    ctx.clearRect(0,0,W,H); ctx.textBaseline = 'top';
+    ctx.font = '600 '+fs+'px "JetBrains Mono", monospace';
+    const rw = cols*S, n = RAMP.length - 1, q = v => Math.round(v*5)/5;
+    for (let cy=0; cy<rows; cy++){
+      let run = '', runCol = '', runX = 0;
+      const flush = () => { if (run.trim()){ ctx.fillStyle = runCol; ctx.fillText(run, runX*cw, cy*ch); } run = ''; };
+      for (let cx=0; cx<cols; cx++){
+        let r=0,g=0,bl=0;
+        for (let j=0;j<S;j++){
+          const by = rows*S - 1 - (cy*S + j);
+          for (let i=0;i<S;i++){ const o=(by*rw + cx*S + i)*4; r+=buf[o]; g+=buf[o+1]; bl+=buf[o+2]; }
+        }
+        const k = S*S*255; r/=k; g/=k; bl/=k;
+        let l = 0.3*r + 0.59*g + 0.11*bl, ch2 = ' ', col = runCol;
+        if (l >= 0.02){
+          const m = Math.max(r,g,bl), br = 0.62 + 0.38*Math.min(1, l*1.8);
+          col = 'rgb(' + Math.round(q(r/m*br)*255) + ',' + Math.round(q(g/m*br)*255) + ',' + Math.round(q(bl/m*br)*255) + ')';
+          l = Math.pow(l, 0.6)*1.08 + (noise[cy*cols+cx]-.5)*0.14;
+          ch2 = RAMP[Math.max(1, Math.min(n, Math.round(l*n)))];
+        }
+        if (ch2 !== ' ' && col !== runCol){ flush(); runCol = col; runX = cx; }
+        else if (!run) runX = cx;
+        if (!run && ch2 === ' ') continue;
+        run += ch2;
+      }
+      flush();
+    }
+  }
+
+  // ================= Giro =================
+  let rot = 0, vel = 0.4, dragging = false, lx = 0, lt = 0;
+  const AUTO = 0.4;
+  cv.addEventListener('pointerdown', e => { dragging = true; lx = e.clientX; lt = performance.now(); cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => { if (!dragging) return; const now = performance.now(), dx = e.clientX - lx, dt = Math.max(1, now-lt)/1000; rot += dx*0.008; vel = dx*0.008/dt; lx = e.clientX; lt = now; });
+  const endDrag = () => { dragging = false; vel = Math.max(-8, Math.min(8, vel)); };
+  cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+
+  const clock = new THREE.Clock();
+  function loop(){
+    const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+    if (!dragging){ vel += (AUTO - vel)*Math.min(1, dt*1.5); rot += vel*dt; }
+    world.rotation.y = rot;
+    beads.forEach((b,i)=>b.scale.setScalar(0.05 + 0.035*(0.5+0.5*Math.sin(t*3 + i*1.7)))); star.rotation.y = t*1.2; star.position.y += Math.sin(t*2)*0.0015;
+    const p = sg.attributes.position;
+    for (let i=0;i<NS;i++){ let y = p.getY(i) - dt*(0.5 + (i%5)*0.12); if (y < 0) y += 10; p.setY(i, y); p.setX(i, p.getX(i) + Math.sin(t + i)*0.003); }
+    p.needsUpdate = true;
+    gifts.forEach(o => { if (o.t < 1){ o.t = Math.min(1, o.t + dt*1.8); const e = 1 - Math.pow(1-o.t, 3); o.g.scale.setScalar(Math.max(0.01, e*(1 + Math.sin(o.t*Math.PI)*0.2))); } });
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // ================= Texto, fechas y regalos =================
+  const UNLOCK_TS = new Date('2026-12-25T00:00:00-06:00').getTime();   // mismo instante que impone la base de datos
+  const CFG = window.ARBOL_CONFIG || {};
+  const sb = (window.supabase && CFG.url && CFG.anonKey && CFG.url.indexOf('PEGA') < 0) ? window.supabase.createClient(CFG.url, CFG.anonKey) : null;
+  const unlocked = () => Date.now() >= UNLOCK_TS;
+  function daysLeft(){ return Math.max(1, Math.ceil((UNLOCK_TS - Date.now())/864e5)); }
+  let total = 0, session = null;
+
+  function refreshUI(){
+    $('count').textContent = total + (total === 1 ? ' regalo bajo el árbol' : ' regalos bajo el árbol');
+    const open = unlocked();
+    $('when').textContent = open ? 'Ya es 25 de diciembre: los regalos se pueden abrir.' : 'Se abren en ' + daysLeft() + (daysLeft()===1 ? ' día' : ' días') + ', el 25 de diciembre.';
+    const leave = $('leave'); $('note').textContent = '';
+    if (open){ leave.disabled = true; leave.textContent = 'Regalos cerrados'; }
+    else if (!sb){ leave.disabled = true; $('note').textContent = 'Todavía no está conectado.'; }
+    else leave.disabled = false;
+  }
+  function syncGifts(){ const t = Math.min(total, 36); while (gifts.length < t) addGift(gifts.length, false); }
+  async function loadCount(){
+    if (!sb) return;
+    try { const r = await sb.rpc('gift_count'); if (!r.error && typeof r.data === 'number'){ total = r.data; syncGifts(); refreshUI(); } } catch(e){}
+  }
+
+  const mLeave = $('mLeave'), mOpen = $('mOpen'), mLogin = $('mLogin');
+  let lastFocus = null;
+  function show(m, f){ lastFocus = document.activeElement; m.classList.add('on'); f && f.focus(); }
+  function hide(m){ m.classList.remove('on'); lastFocus && lastFocus.focus && lastFocus.focus(); }
+  addEventListener('keydown', e => { if (e.key === 'Escape'){ hide(mLeave); hide(mOpen); hide(mLogin); } });
+
+  $('leave').addEventListener('click', () => { $('leaveMsg').textContent = ''; show(mLeave, $('msgText')); });
+  $('cancel').addEventListener('click', () => hide(mLeave));
+  $('closeOpen').addEventListener('click', () => hide(mOpen));
+  $('cancelLogin').addEventListener('click', () => hide(mLogin));
+
+  let sending = false;
+  $('send').addEventListener('click', async () => {
+    if (sending) return;
+    const text = $('msgText').value.trim(), out = $('leaveMsg');
+    if (!text){ out.textContent = 'Escribe algo primero.'; return; }
+    if (unlocked()){ out.textContent = 'Los regalos ya se cerraron.'; return; }
+    if (!sb){ out.textContent = 'No se pudo conectar.'; return; }
+    let mine = 0; try { mine = Number(localStorage.getItem('regalos')) || 0; } catch(e){}
+    if (mine >= 8){ out.textContent = 'Ya dejaste el máximo de regalos (8).'; return; }
+    sending = true; $('send').disabled = true; out.textContent = 'Envolviendo…';
+    try {
+      const r = await sb.from('gifts').insert({ message: text.slice(0,500) });
+      if (r.error) throw r.error;
+      try { localStorage.setItem('regalos', String(mine+1)); } catch(e){}
+      $('msgText').value = ''; out.textContent = '';
+      total++; syncGifts(); refreshUI(); hide(mLeave); loadCount();
+    } catch (e) { out.textContent = 'No se pudo dejar el regalo. Inténtalo otra vez.'; }
+    finally { sending = false; $('send').disabled = false; }
+  });
+
+  const ART = ['   _||_  ', '  |____| ', '  |_||_| ', '  |____| '].join('\n');
+  async function openGifts(){
+    const grid = $('grid'); grid.textContent = '';
+    show(mOpen, $('closeOpen'));
+    if (!unlocked()){ $('openInfo').textContent = 'Los regalos se pueden abrir desde el 25 de diciembre.'; return; }
+    $('openInfo').textContent = 'Cargando…';
+    try {
+      const r = await sb.from('gifts').select('message,created_at').order('created_at', { ascending:true });
+      if (r.error) throw r.error;
+      const list = r.data || [];
+      $('openInfo').textContent = list.length ? 'Toca un regalo para abrirlo. ' + list.length + ' en total.' : 'Todavía no hay regalos.';
+      list.forEach(it => {
+        const c = document.createElement('button'); c.className = 'card'; c.setAttribute('aria-label', 'Abrir regalo');
+        const pre = document.createElement('pre'); pre.textContent = ART; c.appendChild(pre);
+        c.addEventListener('click', () => { c.className = 'card open'; c.textContent = String(it.message || ''); }, { once:true });
+        grid.appendChild(c);
+      });
+    } catch(e){ $('openInfo').textContent = 'No se pudieron cargar los regalos.'; }
+  }
+  $('loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const out = $('loginMsg'); out.textContent = 'Entrando…';
+    try {
+      const r = await sb.auth.signInWithPassword({ email: $('em').value.trim(), password: $('pw').value });
+      if (r.error) throw r.error;
+      session = r.data.session; $('pw').value = ''; out.textContent = ''; hide(mLogin); openGifts();
+    } catch(err){ out.textContent = 'Correo o contraseña incorrectos.'; }
+  });
+
+  // enlaces: #regalar = dejar regalo, #abrir = abrir regalos (pide contraseña)
+  async function routeHash(){
+    const hs = location.hash.replace('#','');
+    if (hs === 'regalar' && !$('leave').disabled) $('leave').click();
+    else if (hs === 'abrir' && sb){
+      if (!session){ const r = await sb.auth.getSession(); session = r.data && r.data.session; }
+      if (session) openGifts(); else show(mLogin, $('em'));
+    }
+  }
+  addEventListener('hashchange', routeHash);
+
+  // ================= Arranque =================
+  addEventListener('resize', layout);
+  const start = () => { layout(); refreshUI(); loop(); loadCount().then(routeHash); setInterval(loadCount, 30000); setInterval(refreshUI, 60000); };
+  (document.fonts && document.fonts.load ? document.fonts.load('400 12px "JetBrains Mono"').catch(()=>{}) : Promise.resolve()).then(start);
+})();
+</script>
+</body>
+</html>
